@@ -3,8 +3,9 @@
 One command creates everything the service needs in your subscription. Afterwards, you decide who
 may send and read signals.
 
-> **Not yet tested end to end.** The deployment templates generate correctly, but the service has not
-> yet been deployed. Expect to be among the first; please report what you find.
+> **Staging deployment verified:** Aspire provisioned the service in Azure Container Apps and
+> `/health` returned `Healthy`. Signing in to the deployed MCP endpoint from VS Code has not yet been
+> tested end to end ([issue #5](https://github.com/jmprieur/agent-signals-service/issues/5)).
 
 ## Before you start
 
@@ -14,7 +15,7 @@ may send and read signals.
 | Docker Desktop or Podman, **running** | Aspire builds the service's container image on your machine and uploads it. Needed even if you never run the emulators. The image is always built for x64, which is what Azure Container Apps runs, also when you deploy from an ARM64 machine |
 | An Azure subscription where you can create resources | For the resources below |
 | Permission to create app registrations in that subscription's Microsoft Entra tenant | The service gets its own app registration. Some organizations restrict this; use a tenant where you are allowed to |
-| `az login` with that account | Aspire deploys with your Azure CLI sign-in |
+| Azure CLI signed in with `az login`, with `az bicep version` working in the same profile | Aspire uses this sign-in and compiles generated infrastructure templates with Azure CLI |
 
 If your Azure CLI is signed in to several accounts, you can keep a separate sign-in for deploying in
 one terminal only:
@@ -23,6 +24,7 @@ one terminal only:
 $env:AZURE_CONFIG_DIR = "$HOME\.azure-deploy"   # a separate Azure CLI profile, for this terminal only
 az login --tenant <tenant id>
 $env:Azure__CredentialSource = "AzureCli"       # make Aspire use this sign-in, not another saved one
+az account show --query '{tenant:tenantId,subscription:id}' -o table
 ```
 
 ## Deploy
@@ -46,10 +48,13 @@ It creates:
 
 ## After deploying
 
-1. **Give people and agents access.** Nobody can send or read signals until you assign app roles;
+1. **Let VS Code and the Azure CLI sign in to the service.** Developers may be able to consent
+   themselves; if your tenant blocks that, an administrator grants consent once. See
+   [Consent for the client applications](access.md#consent-for-the-client-applications).
+2. **Give people and agents access.** Nobody can send or read signals until you assign app roles;
    until then, a caller with a valid token gets HTTP 403 (a caller without a token always gets 401).
    See [Who can send and read signals](access.md).
-2. **Send a first signal** with your own sign-in. You need the `Signals.Write` role. You also need the
+3. **Send a first signal** with your own sign-in. You need the `Signals.Write` role. You also need the
    service's address (the URL of the `api` container app, in the Azure portal) and the application
    (client) ID of the `agent-signals` app registration (Microsoft Entra ID, App registrations):
 
@@ -57,8 +62,8 @@ It creates:
    ./samples/Send-Signal.ps1 -ApiUrl https://<service address> -ApiClientId <agent-signals client id> -Path ./samples/signals/execution.json -RunId ([guid]::NewGuid()) -Now
    ```
 
-3. **Connect your agents.** See [Sending signals](sending-signals.md).
-4. **To query Kusto yourself**, give your account the Viewer role on the database. See
+4. **Connect your agents.** See [Sending signals](sending-signals.md).
+5. **To query Kusto yourself**, give your account the Viewer role on the database. See
    [Querying Kusto directly](improving-agents.md#querying-kusto-directly).
 
 ## Troubleshooting
@@ -67,5 +72,17 @@ It creates:
 | --- | --- | --- |
 | `LocationNotAvailableForResourceGroup` | A geography was chosen instead of a region | Deploy again with `--clear-cache` and choose a region such as `australiaeast` |
 | "Docker is not running" or "No container runtime detected" | No container runtime running | Start Docker Desktop or Podman (with `ASPIRE_CONTAINER_RUNTIME=podman`) |
+| Podman reports a refused socket connection, including during registry login | The Podman machine or its connection is unavailable | On Windows, check `podman machine list`, start a stopped machine with `podman machine start`, and verify `podman info` works before retrying |
+| `az bicep build` fails with `PermissionError: [WinError 32]` | Windows reported a file in use during template compilation | After the failed run exits, run `az bicep version` in the deployment profile. If Bicep is missing, run `az bicep install`. If the generated file is still present, retry `az bicep build --file <module.bicep> --stdout` on its own before redeploying |
 | "The AppHost is in publish mode and cannot be started with 'aspire run'" | Aspire CLI older than 17 | Install Aspire CLI 17 ([prerequisites](local-development.md#prerequisites)) |
-| Failure creating the app registration | Your account cannot create app registrations in this tenant | Use a tenant where you can, or ask an administrator |
+| App registration creation is denied | Your account cannot create app registrations in this tenant | Use a tenant where you can, or ask an administrator |
+| Entra rejects `api.preAuthorizedApplications.delegatedPermissionIds` on an older deployment template | The template pre-authorized a client for the scope in the same update that created the scope | Deploy with the updated AppHost, then set up [consent for the client applications](access.md#consent-for-the-client-applications) |
+| VS Code doesn't prompt to sign in, or asks to sign in at `https://<service address>/authorize` | The MCP endpoint's sign-in details weren't found | Check that `https://<service address>/.well-known/oauth-protected-resource/mcp` returns the Entra authority and `api://<client id>/Signals.Access` |
+| Sign-in shows **Need admin approval**, or fails with `AADSTS65001` | Your tenant doesn't let users consent, and no administrator has consented for the client | [Admin consent](access.md#2-admin-consent-once-for-the-whole-tenant) for VS Code or the Azure CLI |
+
+A failed run can leave resources behind. Before retrying, check the resource group's **Deployments**
+in Azure and wait for any in-progress deployments to finish. Kusto took about 14 minutes in staging
+and kept provisioning after another step failed. Retry with the same AppHost,
+environment, subscription, and resource group so Aspire can reuse successful deployments.
+An existing `agent-signals` registration alone does not mean provisioning succeeded: verify its
+Application ID URI and `Signals.Access` scope under **Expose an API**.

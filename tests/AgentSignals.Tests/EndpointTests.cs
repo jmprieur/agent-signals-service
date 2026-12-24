@@ -158,3 +158,45 @@ public sealed class AuthenticationStartupTests
         Assert.Contains("only allowed in the Development environment", error.ToString());
     }
 }
+
+public sealed class McpDiscoveryTests
+{
+    [Fact]
+    public async Task UnauthenticatedMcpRequestPointsToProtectedResourceMetadata()
+    {
+        using var factory = new ApiFactory { UseEntraId = true };
+        using var client = factory.CreateClient();
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/mcp")
+        {
+            Content = new StringContent("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""", Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Accept.ParseAdd("application/json");
+        request.Headers.Accept.ParseAdd("text/event-stream");
+
+        var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var challenge = Assert.Single(response.Headers.WwwAuthenticate);
+        Assert.Equal("Bearer", challenge.Scheme);
+        Assert.Contains("resource_metadata=\"http://localhost/.well-known/oauth-protected-resource/mcp\"", challenge.Parameter);
+    }
+
+    [Fact]
+    public async Task ProtectedResourceMetadataNamesEntraAuthorityAndScope()
+    {
+        using var factory = new ApiFactory { UseEntraId = true };
+        using var client = factory.CreateClient();
+
+        var metadata = await client.GetFromJsonAsync<JsonElement>(
+            "/.well-known/oauth-protected-resource/mcp", TestContext.Current.CancellationToken);
+
+        Assert.Equal("http://localhost/mcp", metadata.GetProperty("resource").GetString());
+        Assert.Equal(
+            $"https://login.microsoftonline.com/{ApiFactory.EntraTenantId}/v2.0",
+            Assert.Single(metadata.GetProperty("authorization_servers").EnumerateArray()).GetString());
+        Assert.Equal(
+            $"api://{ApiFactory.EntraClientId}/Signals.Access",
+            Assert.Single(metadata.GetProperty("scopes_supported").EnumerateArray()).GetString());
+    }
+}
