@@ -47,9 +47,23 @@ reports with the other tools. The tool answers with the same result as HTTP (see
 [Running locally](local-development.md#with-an-agent-through-mcp) shows how to register it in VS Code.
 Submitting through MCP has not been tested yet; reading reports has.
 
-On a deployed service, the MCP client must send a token, like any other caller. In VS Code, the
-workspace's `.vscode/mcp.json` can prompt for one and send it as a header (not yet tested against a
-deployed service):
+On a deployed service, the MCP client must send a token, like any other caller. VS Code gets one
+itself: register the deployed endpoint in the workspace's `.vscode/mcp.json`, and VS Code prompts you
+to sign in with Microsoft Entra ID when it first connects.
+
+```json
+{
+  "servers": {
+    "agent-signals": { "type": "http", "url": "https://<service address>/mcp" }
+  }
+}
+```
+
+This needs VS Code pre-authorized for `Signals.Access` and a `Signals.Write` or `Signals.Read` role
+for you (see [Who can send and read signals](access.md#agents-running-in-a-developers-session)).
+Signing in from VS Code has not yet been tested end to end against a deployed service.
+
+If your MCP client can't sign in by itself, send a token as a header instead:
 
 ```json
 {
@@ -66,10 +80,9 @@ deployed service):
 }
 ```
 
-Get the token with `az account get-access-token --scope "api://<client id>/Signals.Access" --query accessToken -o tsv`
-(see [Who can send and read signals](access.md#agents-running-in-a-developers-session)). Tokens expire
-after about an hour, and calls then fail with HTTP 401; enter a new token (VS Code may remember the
-previous value, so you may need to clear it first). Never put a token in the file itself.
+Get the token with `az account get-access-token --scope "api://<client id>/Signals.Access" --query accessToken -o tsv`.
+Tokens expire after about an hour, and calls then fail with HTTP 401; enter a new token (VS Code may
+remember the previous value, so you may need to clear it first). Never put a token in the file itself.
 
 The agent also needs to know *when* to send and *how* to grade itself. Put that in the agent's own
 instructions (for example `AGENTS.md`), not in each prompt. For example:

@@ -145,9 +145,11 @@ Use a development account: every signal you send locally is stored there.
 
 ## Restoring packages on a restricted network
 
-Some networks block nuget.org and provide a package mirror instead. The repository's `NuGet.config`
-uses nuget.org only, so on such a network the restore fails. Point the restore at your mirror with a
-config file kept **outside the repository**:
+Some networks block nuget.org and provide a package mirror instead. This repository does not
+override package sources. If your mirror is already configured in your user-level NuGet config
+(`%APPDATA%\NuGet\NuGet.Config` on Windows), run `dotnet nuget list source` to check the effective
+sources, then run `dotnet restore AgentSignals.slnx` as usual. If you need a different mirror just
+for this restore, use a config file kept **outside the repository**:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>

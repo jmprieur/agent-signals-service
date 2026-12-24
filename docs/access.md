@@ -18,16 +18,47 @@ are rejected with HTTP 401, and calls with a valid token but no role with HTTP 4
 
 ## Agents running in a developer's session
 
-Most agents, including ALAS agents in Copilot sessions, run as the signed-in developer. The
-registration exposes a delegated scope, `Signals.Access`, and pre-authorizes the Azure CLI for it,
-so an agent can get a token from the developer's Azure CLI sign-in without a consent prompt:
+Most agents, including ALAS agents in Copilot sessions and agents in VS Code, run as the signed-in
+developer. They request the delegated scope `api://<client id>/Signals.Access`. The service's
+`agent-signals` app registration has only this one Application ID URI, `api://<client id>`.
+
+### Pre-authorize the client applications
+
+`aspire deploy` creates the scope but does not authorize any client application for it: Entra
+rejects a pre-authorization submitted in the same update that creates the scope. Without it,
+each developer sees a consent prompt (or is blocked, if the tenant doesn't allow user consent).
+Pre-authorize the clients your developers use, once, after the first deployment:
+
+| Client | Application (client) ID | Used by |
+| --- | --- | --- |
+| Visual Studio Code | `aebc6443-996d-45c2-90f0-388ff96faa56` | Agents in VS Code calling the MCP endpoint |
+| Azure CLI | `04b07795-8ddb-461a-bbee-02f9e1bf7b46` | Scripts and agents that get a token with `az account get-access-token` |
+
+In the Azure portal:
+
+1. In the deployment's Entra tenant, open **App registrations** > **agent-signals** >
+   **Expose an API**. Confirm `Signals.Access` is listed.
+2. Under **Authorized client applications**, select **Add a client application**, enter the client
+   ID from the table, select `Signals.Access`, and save. Repeat for each client.
+
+You need to be an owner of the `agent-signals` app registration, or hold a role such as Application
+Administrator, to change it.
+
+Pre-authorizing a client only removes the consent prompt. The API still requires the developer (or a
+group they belong to) to hold `Signals.Write` or `Signals.Read`; see [Assigning roles](#assigning-roles).
+
+### Get a token
+
+VS Code finds the sign-in details itself: the MCP endpoint answers an unauthenticated request with a
+link to its [protected resource metadata](https://datatracker.ietf.org/doc/html/rfc9728), which names
+the tenant's Entra ID authority and the `Signals.Access` scope. See
+[Sending signals](sending-signals.md#from-an-agent-through-mcp).
+
+Other agents can get a token from the developer's Azure CLI sign-in:
 
 ```powershell
 az account get-access-token --scope "api://<client id>/Signals.Access" --query accessToken -o tsv
 ```
-
-Pre-authorizing the Azure CLI only removes the consent prompt. The API still requires the developer
-(or a group they belong to) to hold `Signals.Write` or `Signals.Read`.
 
 ## Agents running as an application
 

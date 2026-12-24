@@ -65,11 +65,25 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     internal FakeKusto Kusto { get; } = new();
     internal FakeArchive Archive { get; } = new();
     public string Environment { get; init; } = "Development";
+    public bool UseEntraId { get; init; }
+
+    internal const string EntraTenantId = "11111111-1111-1111-1111-111111111111";
+    internal const string EntraClientId = "22222222-2222-2222-2222-222222222222";
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(Environment);
-        builder.UseSetting("Auth:Mode", "LocalDevelopment");
+        if (UseEntraId)
+        {
+            builder.UseSetting("AzureAd:Instance", "https://login.microsoftonline.com/");
+            builder.UseSetting("AzureAd:TenantId", EntraTenantId);
+            builder.UseSetting("AzureAd:ClientId", EntraClientId);
+        }
+        else
+        {
+            builder.UseSetting("Auth:Mode", "LocalDevelopment");
+        }
+
         builder.UseSetting("ConnectionStrings:signals", "Endpoint=http://127.0.0.1:10000/devstoreaccount1;ContainerName=signals");
         builder.UseSetting("ConnectionStrings:signalsdb", "Data Source=http://127.0.0.1:1;Initial Catalog=signals");
         builder.ConfigureTestServices(services =>
