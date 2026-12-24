@@ -48,9 +48,9 @@ It creates:
 
 ## After deploying
 
-1. **Pre-authorize VS Code and the Azure CLI** for the `Signals.Access` scope, once, so developers
-   and their agents can sign in without a consent prompt. See
-   [Pre-authorize the client applications](access.md#pre-authorize-the-client-applications).
+1. **Let VS Code and the Azure CLI sign in to the service.** Developers may be able to consent
+   themselves; if your tenant blocks that, an administrator grants consent once. See
+   [Consent for the client applications](access.md#consent-for-the-client-applications).
 2. **Give people and agents access.** Nobody can send or read signals until you assign app roles;
    until then, a caller with a valid token gets HTTP 403 (a caller without a token always gets 401).
    See [Who can send and read signals](access.md).
@@ -76,9 +76,9 @@ It creates:
 | `az bicep build` fails with `PermissionError: [WinError 32]` | Windows reported a file in use during template compilation | After the failed run exits, run `az bicep version` in the deployment profile. If Bicep is missing, run `az bicep install`. If the generated file is still present, retry `az bicep build --file <module.bicep> --stdout` on its own before redeploying |
 | "The AppHost is in publish mode and cannot be started with 'aspire run'" | Aspire CLI older than 17 | Install Aspire CLI 17 ([prerequisites](local-development.md#prerequisites)) |
 | App registration creation is denied | Your account cannot create app registrations in this tenant | Use a tenant where you can, or ask an administrator |
-| Entra rejects `api.preAuthorizedApplications.delegatedPermissionIds` on an older deployment template | The template pre-authorized a client for the scope in the same update that created the scope | Deploy with the updated AppHost, then [pre-authorize the clients](access.md#pre-authorize-the-client-applications) after verifying that the scope exists |
+| Entra rejects `api.preAuthorizedApplications.delegatedPermissionIds` on an older deployment template | The template pre-authorized a client for the scope in the same update that created the scope | Deploy with the updated AppHost, then set up [consent for the client applications](access.md#consent-for-the-client-applications) |
 | VS Code doesn't prompt to sign in, or asks to sign in at `https://<service address>/authorize` | The MCP endpoint's sign-in details weren't found | Check that `https://<service address>/.well-known/oauth-protected-resource/mcp` returns the Entra authority and `api://<client id>/Signals.Access` |
-| VS Code shows a consent prompt, or says an administrator must approve | VS Code isn't pre-authorized for `Signals.Access` | [Pre-authorize VS Code](access.md#pre-authorize-the-client-applications) |
+| Sign-in shows **Need admin approval**, or fails with `AADSTS65001` | Your tenant doesn't let users consent, and no administrator has consented for the client | [Admin consent](access.md#2-admin-consent-once-for-the-whole-tenant) for VS Code or the Azure CLI |
 
 A failed run can leave resources behind. Before retrying, check the resource group's **Deployments**
 in Azure and wait for any in-progress deployments to finish. Kusto took about 14 minutes in staging

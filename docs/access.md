@@ -22,30 +22,58 @@ Most agents, including ALAS agents in Copilot sessions and agents in VS Code, ru
 developer. They request the delegated scope `api://<client id>/Signals.Access`. The service's
 `agent-signals` app registration has only this one Application ID URI, `api://<client id>`.
 
-### Pre-authorize the client applications
+### Consent for the client applications
 
-`aspire deploy` creates the scope but does not authorize any client application for it: Entra
-rejects a pre-authorization submitted in the same update that creates the scope. Without it,
-each developer sees a consent prompt (or is blocked, if the tenant doesn't allow user consent).
-Pre-authorize the clients your developers use, once, after the first deployment:
+Developers reach the service through a client application, which requests `Signals.Access` on their
+behalf. Entra needs consent for that once per client:
 
 | Client | Application (client) ID | Used by |
 | --- | --- | --- |
 | Visual Studio Code | `aebc6443-996d-45c2-90f0-388ff96faa56` | Agents in VS Code calling the MCP endpoint |
 | Azure CLI | `04b07795-8ddb-461a-bbee-02f9e1bf7b46` | Scripts and agents that get a token with `az account get-access-token` |
 
-In the Azure portal:
+`aspire deploy` grants no consent. Go through these options in order and stop at the first that
+works in your tenant.
 
-1. In the deployment's Entra tenant, open **App registrations** > **agent-signals** >
+Consent only lets a client ask for a token. The API still requires the developer (or a group they
+belong to) to hold `Signals.Write` or `Signals.Read`; see [Assigning roles](#assigning-roles).
+
+#### 1. User consent: nothing to set up
+
+The first time a developer signs in through a client, Entra asks them to consent to `Signals.Access`.
+This works only if your tenant's user consent settings allow it. If they don't, the developer sees
+**Need admin approval** instead; continue with admin consent.
+
+#### 2. Admin consent: once for the whole tenant
+
+An administrator consents for every user in the tenant, once per client. This needs Cloud Application
+Administrator, Application Administrator or Privileged Role Administrator. With the Azure CLI, signed
+in to the service's tenant:
+
+```powershell
+# Only if the client doesn't have a service principal in your tenant yet:
+az ad sp create --id <client application id>
+
+az ad app permission grant --id <client application id> --api <agent-signals client id> --scope Signals.Access
+```
+
+To check it, open **Enterprise applications**, select the client (for example **Visual Studio Code**),
+then **Permissions**: `Signals.Access` appears under **Admin consent**. The portal's **Grant admin
+consent** button doesn't help here: it covers only permissions a client declares in advance, and these
+clients request `Signals.Access` when they sign in.
+
+#### 3. Alternative: pre-authorize the client on the app registration
+
+An owner of the `agent-signals` app registration who isn't an administrator can pre-authorize a
+client instead. Entra then skips consent for that client entirely. In the Azure portal:
+
+1. In the service's Entra tenant, open **App registrations** > **agent-signals** >
    **Expose an API**. Confirm `Signals.Access` is listed.
 2. Under **Authorized client applications**, select **Add a client application**, enter the client
    ID from the table, select `Signals.Access`, and save. Repeat for each client.
 
-You need to be an owner of the `agent-signals` app registration, or hold a role such as Application
-Administrator, to change it.
-
-Pre-authorizing a client only removes the consent prompt. The API still requires the developer (or a
-group they belong to) to hold `Signals.Write` or `Signals.Read`; see [Assigning roles](#assigning-roles).
+`aspire deploy` doesn't do this for you: Entra rejects a pre-authorization submitted in the same
+update that creates the scope.
 
 ### Get a token
 

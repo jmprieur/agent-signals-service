@@ -70,9 +70,10 @@ if (builder.ExecutionContext.IsPublishMode)
         .WithAppRole(new EntraIdAppRole("Signals.Read", "Read agent signals", "Read agent signal reports.", ["Application", "User"]))
         .WithScope("Signals.Access", "Lets an agent running in your session send and read signals as you, within your assigned app roles.");
 
-    // Agents running in a developer's session sign in through VS Code or the Azure CLI. Entra rejects
-    // pre-authorizing them in the same update that creates the scope, so that is a manual step after
-    // deploying (see docs/access.md). The API still rejects callers without an assigned app role.
+    // Agents running in a developer's session sign in through VS Code or the Azure CLI, which need
+    // user or admin consent for Signals.Access (see docs/access.md). Pre-authorizing them here fails:
+    // Entra rejects it in the same update that creates the scope. The API still rejects callers
+    // without an assigned app role.
 
     api.WithReference(entra).WithExternalHttpEndpoints();
 
