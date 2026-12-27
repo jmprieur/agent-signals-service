@@ -171,3 +171,17 @@ dotnet build AgentSignals.slnx --no-restore
 A mirror can lag behind nuget.org. If the restore fails with error NU1102 and a "Nearest version"
 older than the one the repository asks for, your mirror does not have that release yet; ask whoever
 runs it to refresh it.
+
+Until it does, you can override the YamlDotNet security pin in your own terminal, without changing
+the repository. For example, if your mirror's newest version is 18.1.1:
+
+```powershell
+$env:YamlDotNetVersion = "18.1.1"        # the newest version your mirror has
+$env:WarningsNotAsErrors = "NU1903"      # report the known vulnerability as a warning, not an error
+dotnet restore AgentSignals.slnx
+```
+
+Both settings apply to every `dotnet` and `aspire` command in that terminal only. The older version
+has a known vulnerability (GHSA-r5w3-c3gf-w53h), limited to the AppHost: a crafted YAML file can
+crash it. It is not part of the deployed service. Remove both settings once your mirror has the
+version the repository asks for.
