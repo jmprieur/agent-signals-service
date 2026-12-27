@@ -1,9 +1,12 @@
 <Project>
   <PropertyGroup>
-    <AspireVersion>17.0.0</AspireVersion>
+    <AspireVersion>17.0.2</AspireVersion>
     <!-- The Entra ID and Kusto hosting integrations have no stable release yet. These previews are
-         built against Aspire 17.0.0. Move them to $(AspireVersion) when they ship as stable. -->
-    <AspirePreviewVersion>17.0.0-preview.1.26567.5</AspirePreviewVersion>
+         built against Aspire 17.0.2. Move them to $(AspireVersion) when they ship as stable. -->
+    <AspirePreviewVersion>17.0.2-preview.1.26615.6</AspirePreviewVersion>
+    <!-- Aspire 17.0.2 still asks for YamlDotNet 18.1.0 (GHSA-r5w3-c3gf-w53h; fixed in 18.1.2). A package
+         mirror that doesn't have 18.1.2 yet can override this locally; see docs/local-development.md. -->
+    <YamlDotNetVersion Condition="'$(YamlDotNetVersion)' == ''">18.1.2</YamlDotNetVersion>
   </PropertyGroup>
   <ItemGroup>
     <!-- Aspire (AppHost and client integrations) -->
@@ -25,6 +28,10 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
     <!-- Transitive pin for the test host (GHSA-7hqp-7c5m-4vq6, GHSA-c399-9853-6jmj, GHSA-r955-8q5j-3h83; fixed in 10.0.13). -->
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.14" />
+    <!-- Transitive pin for Aspire packages (GHSA-jhxf-6qff-p2jg; fixed in 10.0.16). -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <!-- Transitive pin for Aspire packages; version set above. -->
+    <PackageVersion Include="YamlDotNet" Version="$(YamlDotNetVersion)" />
     <!-- Service defaults -->
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
     <PackageVersion Include="Microsoft.Extensions.ServiceDiscovery" Version="10.11.0" />
