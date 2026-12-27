@@ -225,16 +225,18 @@ SignalRecommendations(window: timespan) {
     | summarize arg_max(received_at, *) by signal_id
     | mv-expand recommendation = recommendations
     | where isnotnull(recommendation)
-    | extend target = tostring(recommendation.target)
+    | extend
+        target = coalesce(tostring(recommendation.target), tostring(recommendation.Target)),
+        rec_validation_status = coalesce(tostring(recommendation.validation_status), tostring(recommendation.ValidationStatus))
     | project effective_time, run_id,
         reviewer = agent_name,
         observed_agent,
         skill_used = iff(isnotempty(target), target, iff(isnotempty(observed_skill), observed_skill, skill_used)),
-        recommendation_type = tostring(recommendation.type),
-        description = tostring(recommendation.description),
-        evidence = tostring(recommendation.evidence),
-        priority = tostring(recommendation.priority),
-        validation_status = iff(isempty(tostring(recommendation.validation_status)), "unspecified", tostring(recommendation.validation_status))
+        recommendation_type = coalesce(tostring(recommendation.type), tostring(recommendation.Type)),
+        description = coalesce(tostring(recommendation.description), tostring(recommendation.Description)),
+        evidence = coalesce(tostring(recommendation.evidence), tostring(recommendation.Evidence)),
+        priority = coalesce(tostring(recommendation.priority), tostring(recommendation.Priority)),
+        validation_status = iff(isempty(rec_validation_status), "unspecified", rec_validation_status)
     | extend
         validation_rank = iff(validation_status == "outcome_validated", 0, 1),
         priority_rank = case(priority == "critical", 0, priority == "high", 1, priority == "medium", 2, priority == "low", 3, 4)
