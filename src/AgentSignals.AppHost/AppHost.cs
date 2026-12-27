@@ -38,7 +38,9 @@ if (UseExisting("signalsdb"))
 }
 else
 {
-    // Dev/Test size by default (one node, no SLA, stops when idle). Change it here for production volume.
+    // Dev/Test size by default (one node, no SLA). It still bills around the clock: the API queries it
+    // hourly, so auto-stop (5 days without activity) never applies while the API runs. See docs/deploy.md#costs.
+    // Change it here for production volume.
     var kusto = builder.AddAzureKustoCluster("kusto")
         .RunAsEmulator()
         .ConfigureInfrastructure(infra =>

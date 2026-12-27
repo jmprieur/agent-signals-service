@@ -62,7 +62,10 @@ to sign in with Microsoft Entra ID when it first connects.
 This needs consent for VS Code to request `Signals.Access` (you may be asked yourself, or an
 administrator may need to grant it) and a `Signals.Write` or `Signals.Read` role for you (see
 [Who can send and read signals](access.md#agents-running-in-a-developers-session)).
-Signing in from VS Code has not yet been tested end to end against a deployed service.
+
+> **Currently blocked by a VS Code bug.** VS Code finds the sign-in details, but Entra then rejects its
+> token request with `AADSTS9010010` ([microsoft/vscode#321249](https://github.com/microsoft/vscode/issues/321249);
+> seen with VS Code Insiders 1.152). Until it's fixed, send a token as a header, as below.
 
 If your MCP client can't sign in by itself, send a token as a header instead:
 
