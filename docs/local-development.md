@@ -145,9 +145,11 @@ Use a development account: every signal you send locally is stored there.
 
 ## Restoring packages on a restricted network
 
-Some networks block nuget.org and provide a package mirror instead. The repository's `NuGet.config`
-uses nuget.org only, so on such a network the restore fails. Point the restore at your mirror with a
-config file kept **outside the repository**:
+Some networks block nuget.org and provide a package mirror instead. This repository does not
+override package sources. If your mirror is already configured in your user-level NuGet config
+(`%APPDATA%\NuGet\NuGet.Config` on Windows), run `dotnet nuget list source` to check the effective
+sources, then run `dotnet restore AgentSignals.slnx` as usual. If you need a different mirror just
+for this restore, use a config file kept **outside the repository**:
 
 ```xml
 <?xml version="1.0" encoding="utf-8"?>
@@ -169,3 +171,17 @@ dotnet build AgentSignals.slnx --no-restore
 A mirror can lag behind nuget.org. If the restore fails with error NU1102 and a "Nearest version"
 older than the one the repository asks for, your mirror does not have that release yet; ask whoever
 runs it to refresh it.
+
+Until it does, you can override the YamlDotNet security pin in your own terminal, without changing
+the repository. For example, if your mirror's newest version is 18.1.1:
+
+```powershell
+$env:YamlDotNetVersion = "18.1.1"        # the newest version your mirror has
+$env:WarningsNotAsErrors = "NU1903"      # report the known vulnerability as a warning, not an error
+dotnet restore AgentSignals.slnx
+```
+
+Both settings apply to every `dotnet` and `aspire` command in that terminal only. The older version
+has a known vulnerability (GHSA-r5w3-c3gf-w53h), limited to the AppHost: a crafted YAML file can
+crash it. It is not part of the deployed service. Remove both settings once your mirror has the
+version the repository asks for.

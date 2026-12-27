@@ -38,7 +38,9 @@ if (UseExisting("signalsdb"))
 }
 else
 {
-    // Dev/Test size by default (one node, no SLA, stops when idle). Change it here for production volume.
+    // Dev/Test size by default (one node, no SLA). It still bills around the clock: the API queries it
+    // hourly, so auto-stop (5 days without activity) never applies while the API runs. See docs/deploy.md#costs.
+    // Change it here for production volume.
     var kusto = builder.AddAzureKustoCluster("kusto")
         .RunAsEmulator()
         .ConfigureInfrastructure(infra =>
@@ -70,13 +72,10 @@ if (builder.ExecutionContext.IsPublishMode)
         .WithAppRole(new EntraIdAppRole("Signals.Read", "Read agent signals", "Read agent signal reports.", ["Application", "User"]))
         .WithScope("Signals.Access", "Lets an agent running in your session send and read signals as you, within your assigned app roles.");
 
-    // Agents running in a developer's session sign in with the Azure CLI. Pre-authorizing it only removes
-    // the consent prompt: the API still rejects callers without an assigned app role.
-    var azureCli = builder.AddExistingEntraIdApplication(
-        "azure-cli",
-        tenantId: "f8cdef31-a31e-4b4a-93e4-5f571e91255a", // Azure CLI's home tenant (Microsoft Services)
-        clientId: "04b07795-8ddb-461a-bbee-02f9e1bf7b46"); // Azure CLI's well-known application ID
-    entra.WithPreAuthorizedApplication(azureCli, "Signals.Access");
+    // Agents running in a developer's session sign in through VS Code or the Azure CLI, which need
+    // user or admin consent for Signals.Access (see docs/access.md). Pre-authorizing them here fails:
+    // Entra rejects it in the same update that creates the scope. The API still rejects callers
+    // without an assigned app role.
 
     api.WithReference(entra).WithExternalHttpEndpoints();
 
