@@ -1,12 +1,13 @@
 # Deploying to your Azure subscription
 
-One command creates everything the service needs in your subscription. Afterwards, you decide who
-may send and read signals.
+Choose an existing Kusto cluster or explicitly provision a paid one. Aspire creates the remaining
+resources in your subscription. Afterwards, you decide who may send and read signals.
 
-> **Cost:** the deployment includes an Azure Data Explorer cluster that bills around the clock while
-> deployed, roughly $7 to $8 a day even when idle. Stop it between test sessions; see [Costs](#costs).
+> **Cost:** the optional paid Azure Data Explorer cluster bills around the clock, roughly $7 to $8 a
+> day in our test even when idle. A separately created free cluster avoids that charge, but the
+> remaining Azure resources can still incur charges. See [Costs](#costs).
 
-> **Staging deployment verified:** Aspire provisioned the service in Azure Container Apps and
+> **Paid-cluster staging deployment verified:** Aspire provisioned the service in Azure Container Apps and
 > `/health` returned `Healthy`. Signing in to the deployed MCP endpoint from VS Code currently fails
 > with `AADSTS9010010` because of a VS Code bug; see [Troubleshooting](#troubleshooting).
 
@@ -30,7 +31,47 @@ $env:Azure__CredentialSource = "AzureCli"       # make Aspire use this sign-in, 
 az account show --query '{tenant:tenantId,subscription:id}' -o table
 ```
 
-## Deploy
+## Choose Kusto and deploy
+
+Deployment requires an explicit choice each time. Configuration is read by the AppHost when
+`aspire deploy` runs; set it in the same terminal. Local runs are unchanged.
+
+### Option 1: an existing cluster, including a free cluster
+
+1. [Create a free Azure Data Explorer cluster and database](https://learn.microsoft.com/azure/data-explorer/start-for-free-web-ui)
+   in the web UI, or use an existing cluster. Copy its cluster URI and database name. The free
+   cluster is created separately, not by Aspire.
+2. Set the following in PowerShell, replacing the example values:
+
+   ```powershell
+   $env:Kusto__Deployment = "external"
+   $env:ConnectionStrings__signalsdb = "Data Source=https://<cluster>.kusto.windows.net;Initial Catalog=<database>"
+   ```
+
+   The external connection string must contain only an HTTPS `Data Source` and a non-empty
+   `Initial Catalog`; do not put credentials in it. The API uses its Azure managed identity.
+3. Run the deployment command below. After the API's identity has been created, grant it access as
+   described in [Grant the API access to the external database](#grant-the-api-access-to-the-external-database).
+   The API cannot initialize its tables or become healthy until that grant is in place. If the
+   initial deployment reports a readiness failure, grant access and retry the same deployment.
+
+The free cluster has limited capacity, no SLA and [one-year terms](https://learn.microsoft.com/azure/data-explorer/start-for-free).
+This external-cluster deployment has not yet been tested end to end in Azure.
+
+### Option 2: provision a paid cluster
+
+Set this in PowerShell in the deployment terminal:
+
+```powershell
+$env:Kusto__Deployment = "paid"
+```
+
+Aspire provisions the paid Dev/Test cluster and configures its database access. This choice incurs
+the Kusto costs below. An existing `ConnectionStrings__signalsdb` is ignored in paid mode.
+
+### Deploy
+
+With one of the choices above set:
 
 ```bash
 aspire deploy --apphost src/AgentSignals.AppHost
@@ -46,8 +87,35 @@ It creates:
 | --- | --- |
 | Azure Container Apps environment, container registry, managed identity | Runs the service, with no stored secrets |
 | Storage account with a `signals` container | The archive: every signal, kept permanently. The service's identity can only read and write blobs |
-| Azure Data Explorer (Kusto) cluster and `signals` database | Where reports are computed. **Dev/Test size** (one node, no SLA); by far the main running cost, and it runs around the clock while the service is deployed (see [Costs](#costs)). Change the size in [`AppHost.cs`](../src/AgentSignals.AppHost/AppHost.cs) for production use |
+| Azure Data Explorer (Kusto) cluster and `signals` database, **only in paid mode** | Where reports are computed. **Dev/Test size** (one node, no SLA); it runs around the clock while deployed. Change the size in [`AppHost.cs`](../src/AgentSignals.AppHost/AppHost.cs) for production use. External mode instead uses the supplied database |
 | Microsoft Entra app registration `agent-signals` | Defines who may call the service: app roles `Signals.Write` and `Signals.Read`, and a `Signals.Access` scope for agents running as a signed-in developer |
+
+### Grant the API access to the external database
+
+The API's user-assigned managed identity needs the Kusto **Database Admin** role: at startup it
+creates and updates tables and functions, and it also ingests and queries data. An Azure resource
+role assignment alone is not the database grant. Microsoft documents this approach for
+[managed identities on free clusters](https://techcommunity.microsoft.com/blog/azuredataexplorer/azure-data-factory-to-adx-free-cluster/3657756).
+
+After the identity is created, find its principal ID and tenant ID in the deployment subscription:
+
+```powershell
+az identity list -g <resource group> --query "[?starts_with(name, 'api_identity-')].{name:name,principalId:principalId}" -o table
+az account show --query tenantId -o tsv
+```
+
+In the [Azure Data Explorer web UI](https://dataexplorer.azure.com), connect as a database admin,
+select the external database, and run the following management command with those IDs and the
+database name substituted:
+
+```kusto
+.add database <database> admins ('aadapp=<principal-id>;<tenant-id>') 'Agent Signals API'
+```
+
+Use the API identity's **principal ID**, not the app registration's client ID or the registry
+identity. The cluster owner must be able to grant this identity access; tenant policies can prevent
+the grant. Check the API logs for schema initialization errors if `/health` remains unhealthy.
+After a grant or permission change, initialization retries automatically.
 
 ## After deploying
 
@@ -71,19 +139,24 @@ It creates:
 
 ## Costs
 
-**The Kusto cluster costs money every hour it runs, used or not.** In a test deployment (West US 2,
+**The paid Kusto cluster costs money every hour it runs, used or not.** In a test deployment (West US 2,
 pay-as-you-go prices, December 2026) it cost about $19 for 2.5 days, roughly $7 to $8 a day, or over
 $200 a month if left running. In Azure Cost Management most of it shows up as **Virtual Machines**
 (the cluster's nodes), plus a load balancer, disks and a public IP that belong to the cluster. The
 rest of the deployment cost a few cents over the same period; the container registry (Basic) is
 about $5 a month.
 
+External mode does not provision a paid Kusto cluster. The free cluster has no cluster charge under
+its terms, but storage, Container Apps, the registry and other resources may still incur costs.
+Switching to external mode does **not** delete a paid cluster already in the resource group: it
+continues to incur charges until stopped or removed separately.
+
 Don't count on the cluster stopping by itself. Azure Data Explorer's
 [auto-stop](https://learn.microsoft.com/azure/data-explorer/auto-stop-clusters) only stops a
 cluster after 5 days without queries or ingestion, and the service queries Kusto every hour while it
 runs, so a deployed service keeps the cluster running.
 
-**Between test sessions, stop the cluster and the service** (signed in with the Azure CLI that
+**For paid mode**, between test sessions stop the cluster and the service (signed in with the Azure CLI that
 deployed them; replace `<resource group>`):
 
 ```powershell
@@ -99,12 +172,17 @@ can also stop and start both from the Azure portal (**Stop** on the cluster's an
 app's **Overview** page). A stopped cluster may still incur small charges for its storage and
 network resources.
 
-**When you no longer need the deployment**, delete its resource group. This deletes every signal
-stored in it:
+**To start a test deployment fresh**, first confirm the resource group contains nothing you need.
+Deleting it permanently deletes its storage account and archived signals, along with its other
+resources. It does not delete a separately created free cluster or the data in that cluster.
+Only after confirming that loss is acceptable, delete the group and wait for deletion to finish:
 
 ```powershell
 az group delete --name <resource group>
 ```
+
+Then follow the external-cluster setup above and deploy to a new resource group. Grant the new
+API identity access again; it is a different identity.
 
 The `agent-signals` app registration lives in Microsoft Entra ID, not in the resource group; delete
 it separately (App registrations) if you no longer need it.
@@ -118,6 +196,8 @@ it separately (App registrations) if you no longer need it.
 | Podman reports a refused socket connection, including during registry login | The Podman machine or its connection is unavailable | On Windows, check `podman machine list`, start a stopped machine with `podman machine start`, and verify `podman info` works before retrying |
 | `az bicep build` fails with `PermissionError: [WinError 32]` | Windows reported a file in use during template compilation | After the failed run exits, run `az bicep version` in the deployment profile. If Bicep is missing, run `az bicep install`. If the generated file is still present, retry `az bicep build --file <module.bicep> --stdout` on its own before redeploying |
 | "The AppHost is in publish mode and cannot be started with 'aspire run'" | Aspire CLI older than 17 | Install Aspire CLI 17 ([prerequisites](local-development.md#prerequisites)) |
+| Deployment says to set `Kusto:Deployment` | No valid cluster choice was supplied | Set `Kusto__Deployment` to `external` or `paid` in the deployment terminal |
+| External deployment cannot initialize Kusto or `/health` stays unhealthy | The API identity lacks database access, the cluster is unreachable, or the database name is wrong | Check the API logs, connection string and [database grant](#grant-the-api-access-to-the-external-database) |
 | App registration creation is denied | Your account cannot create app registrations in this tenant | Use a tenant where you can, or ask an administrator |
 | Entra rejects `api.preAuthorizedApplications.delegatedPermissionIds` on an older deployment template | The template pre-authorized a client for the scope in the same update that created the scope | Deploy with the updated AppHost, then set up [consent for the client applications](access.md#consent-for-the-client-applications) |
 | VS Code doesn't prompt to sign in, or asks to sign in at `https://<service address>/authorize` | The MCP endpoint's sign-in details weren't found | Check that `https://<service address>/.well-known/oauth-protected-resource/mcp` returns the Entra authority and `api://<client id>/Signals.Access` |

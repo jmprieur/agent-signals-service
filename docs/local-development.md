@@ -92,7 +92,8 @@ Each is independent: replace only Kusto, only storage, or both.
 | Windows or macOS on ARM64 | The Kusto emulator is x64 only: use an existing Kusto database. Azurite (the storage emulator) runs on ARM64 |
 | x64 machine with a container runtime | Nothing to do; the emulators work |
 
-This only affects local runs. Deploying always creates its own resources.
+These settings select existing resources for local runs. Deployment has its own explicit Kusto
+choice; see [Deploying](deploy.md).
 
 ### Tell the service which resources to use
 
