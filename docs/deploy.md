@@ -154,8 +154,15 @@ select the external database, and run the following management command with thos
 database name substituted:
 
 ```kusto
-.add database <database> admins ('aadapp=<principal-id>;<tenant-id>') 'Agent Signals API'
+.add database ['<database>'] admins ('aadapp=<principal-id>;<tenant-id>') 'Agent Signals API'
 ```
+
+Keep the square brackets and quotes around the database name; names with a hyphen, such as
+`agent-signals`, fail without them.
+
+For a local run against this database, the API signs in as **you**, not as a managed identity. Grant
+your own account instead: `.add database ['<database>'] admins ('aaduser=<your email>')`. A 403
+error from Kusto names the account it rejected.
 
 Use the API identity's **principal ID**, not the app registration's client ID or the registry
 identity. The cluster owner must be able to grant this identity access; tenant policies can prevent
