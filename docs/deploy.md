@@ -63,10 +63,27 @@ Set the choice in the same terminal that runs `aspire deploy`. Local runs are un
 
 Use this for a free cluster or any cluster you already have. Aspire creates no Kusto resources.
 
-1. **Get a cluster and a database.** For a free cluster,
-   [create one in the Azure Data Explorer web UI](https://learn.microsoft.com/azure/data-explorer/start-for-free-web-ui),
-   with a database such as `signals`. For an existing cluster, use or create a database in it. Copy
-   the cluster URI and the database name.
+1. **Get a cluster and a database.**
+
+   *To create a free cluster* (no Azure subscription or credit card needed, only a Microsoft account
+   or a work or school account):
+
+   1. Open <https://dataexplorer.azure.com/freecluster> and sign in.
+   2. Select **Create cluster**, and fill in the dialog:
+      - **Cluster display name**: any name, for example `agent-signals`.
+      - **Database name**: for example `signals`. Remember it: you need it below.
+      - **Select location**: the region closest to your service. Free clusters are available in
+        Europe, Asia and North America.
+   3. Accept the terms of service and select **Create**. This takes a few minutes.
+   4. When it is ready, open the cluster's overview page and copy the **cluster URI**. It looks like
+      `https://<name>.<region>.kusto.windows.net`.
+
+   You are automatically an administrator of the new cluster, which is what lets you grant the
+   service access later. A free cluster has limited capacity and no service level agreement; see
+   [Microsoft's description](https://learn.microsoft.com/azure/data-explorer/start-for-free-web-ui).
+
+   *To use an existing cluster*, use or create a database in it, and make sure you are a database
+   administrator there. Copy its cluster URI and the database name.
 2. **Tell the deployment about it.** Set the following in PowerShell, replacing the example values:
 
    ```powershell
