@@ -1,11 +1,13 @@
 # Deploying to your Azure subscription
 
-Choose an existing Kusto cluster or explicitly provision a paid one. Aspire creates the remaining
-resources in your subscription. Afterwards, you decide who may send and read signals.
+Choose where Kusto comes from: **`paid`** (Aspire creates a paid cluster) or **`external`** (you
+bring a free or existing cluster). See [Choose Kusto and deploy](#choose-kusto-and-deploy). Aspire
+creates the remaining resources in your subscription. Afterwards, you decide who may send and read
+signals.
 
-> **Cost:** the optional paid Azure Data Explorer cluster bills around the clock, roughly $7 to $8 a
-> day in our test even when idle. A separately created free cluster avoids that charge, but the
-> remaining Azure resources can still incur charges. See [Costs](#costs).
+> **Cost:** to pay nothing for Kusto, create a free cluster yourself and deploy with `external`. The
+> `paid` choice creates a cluster that bills around the clock, roughly $7 to $8 a day in our test
+> even when idle. The remaining Azure resources can still incur small charges. See [Costs](#costs).
 
 > **Paid-cluster staging deployment verified:** Aspire provisioned the service in Azure Container Apps and
 > `/health` returned `Healthy`. Signing in to the deployed MCP endpoint from VS Code currently fails
@@ -33,15 +35,39 @@ az account show --query '{tenant:tenantId,subscription:id}' -o table
 
 ## Choose Kusto and deploy
 
-Deployment requires an explicit choice each time. Configuration is read by the AppHost when
-`aspire deploy` runs; set it in the same terminal. Local runs are unchanged.
+The service needs a Kusto database to compute reports. Before deploying, decide where it comes from.
+There are **two settings**, and you must choose one every time (deployment stops with an error otherwise):
+
+| Setting (`Kusto__Deployment`) | Who creates the Kusto cluster? | Cost | Use it when |
+| --- | --- | --- | --- |
+| `paid` | **Aspire creates a new paid cluster** for you | About $7 to $8 a day, around the clock | You want everything created for you and accept the cost |
+| `external` | **You do**, before deploying. Aspire creates no cluster | Nothing for a free cluster; whatever your existing cluster costs | You want to use a free cluster, or a cluster you already have |
+
+**A free cluster is not a third setting.** Aspire cannot create one. You create it yourself (it is
+free, takes a few minutes and needs no Azure subscription), then deploy with `external` and give the
+service its address. `external` works the same for a free cluster and for an existing paid one.
+
+| I want to… | Do this |
+| --- | --- |
+| Pay nothing for Kusto | Create a free cluster ([Option 1](#option-1-an-existing-cluster-including-a-free-cluster)), then deploy with `external` |
+| Use a cluster my team already has | Deploy with `external` ([Option 1](#option-1-an-existing-cluster-including-a-free-cluster)) |
+| Have Aspire create everything | Deploy with `paid` ([Option 2](#option-2-provision-a-paid-cluster)) |
+
+With `external`, one extra step is required after the first deployment: give the service permission
+on the database ([details below](#grant-the-api-access-to-the-external-database)). Until then it
+cannot start. With `paid`, Aspire does this for you.
+
+Set the choice in the same terminal that runs `aspire deploy`. Local runs are unchanged.
 
 ### Option 1: an existing cluster, including a free cluster
 
-1. [Create a free Azure Data Explorer cluster and database](https://learn.microsoft.com/azure/data-explorer/start-for-free-web-ui)
-   in the web UI, or use an existing cluster. Copy its cluster URI and database name. The free
-   cluster is created separately, not by Aspire.
-2. Set the following in PowerShell, replacing the example values:
+Use this for a free cluster or any cluster you already have. Aspire creates no Kusto resources.
+
+1. **Get a cluster and a database.** For a free cluster,
+   [create one in the Azure Data Explorer web UI](https://learn.microsoft.com/azure/data-explorer/start-for-free-web-ui),
+   with a database such as `signals`. For an existing cluster, use or create a database in it. Copy
+   the cluster URI and the database name.
+2. **Tell the deployment about it.** Set the following in PowerShell, replacing the example values:
 
    ```powershell
    $env:Kusto__Deployment = "external"
@@ -60,7 +86,9 @@ This external-cluster deployment has not yet been tested end to end in Azure.
 
 ### Option 2: provision a paid cluster
 
-Set this in PowerShell in the deployment terminal:
+Use this to have Aspire create a new Azure Data Explorer cluster for you. This is the only option
+where Aspire creates a Kusto cluster, and it is billed around the clock. Set this in PowerShell in
+the deployment terminal:
 
 ```powershell
 $env:Kusto__Deployment = "paid"
