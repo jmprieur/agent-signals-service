@@ -86,7 +86,7 @@ what they send. [Details](docs/how-it-works.md#privacy).
 | What | State |
 | --- | --- |
 | Receiving, checking, archiving and loading signals | Covered by 90 automated tests, and run end to end on Windows x64 against the local storage and Kusto emulators |
-| Reports (Kusto queries) | All checked with Microsoft's Kusto language analyzer. `overview`, `skill-health` and `patterns` have answered from the Kusto emulator; the others **have not yet run against a Kusto engine** |
+| Reports (Kusto queries) | All checked with Microsoft's Kusto language analyzer. `overview`, `skill-health` and `patterns` have answered from the Kusto emulator; `overview` and `recommendations` have also answered from a real (free) Azure Data Explorer cluster. The others **have not yet run against a Kusto engine** |
 | ALAS conversion | Run over 5,392 real ALAS signals: 96.8% of executions and 98.8% of outcomes conform afterwards ([details](docs/alas-translation.md#results-on-real-alas-signals)) |
 | Azure deployment | Deployed to a test subscription with `aspire deploy`; the service answered `/health` and the MCP endpoint advertised its Entra ID sign-in details. Signing in from VS Code fails because of a VS Code bug ([microsoft/vscode#321249](https://github.com/microsoft/vscode/issues/321249)), and app roles have not yet been exercised with a real token. The Kusto cluster bills around the clock while deployed ([costs](docs/deploy.md#costs)) |
 | MCP tools | An MCP client listed the tools and called a report against a local run. Submitting signals through MCP is not yet tested |
