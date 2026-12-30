@@ -9,16 +9,18 @@ signals.
 > `paid` choice creates a cluster that bills around the clock, roughly $7 to $8 a day in our test
 > even when idle. The remaining Azure resources can still incur small charges. See [Costs](#costs).
 
-> **Paid-cluster staging deployment verified:** Aspire provisioned the service in Azure Container Apps and
-> `/health` returned `Healthy`. Signing in to the deployed MCP endpoint from VS Code currently fails
-> with `AADSTS9010010` because of a VS Code bug; see [Troubleshooting](#troubleshooting).
+> **Verified in a test subscription with both choices.** With a paid cluster and with a free cluster
+> (`external`), Aspire provisioned the service in Azure Container Apps and `/health` returned
+> `Healthy`. With the free cluster, a signal sent with a real token was accepted and appeared in the
+> `overview` report. Signing in to the deployed MCP endpoint from VS Code currently fails with
+> `AADSTS9010010` because of a VS Code bug; see [Troubleshooting](#troubleshooting).
 
 ## Before you start
 
 | Need | Why |
 | --- | --- |
 | The [local prerequisites](local-development.md#prerequisites): .NET 10 SDK and Aspire CLI 17 | To build and deploy |
-| Docker Desktop or Podman, **running** | Aspire builds the service's container image on your machine and uploads it. Needed even if you never run the emulators. The image is always built for x64, which is what Azure Container Apps runs, also when you deploy from an ARM64 machine |
+| Docker Desktop or Podman, **running** | Aspire builds the service's container image on your machine and uploads it. Needed even if you never run the emulators. With Podman, set `$env:ASPIRE_CONTAINER_RUNTIME = "podman"` in the deployment terminal. The image is always built for x64, which is what Azure Container Apps runs, also when you deploy from an ARM64 machine |
 | An Azure subscription where you can create resources | For the resources below |
 | Permission to create app registrations in that subscription's Microsoft Entra tenant | The service gets its own app registration. Some organizations restrict this; use a tenant where you are allowed to |
 | Azure CLI signed in with `az login`, with `az bicep version` working in the same profile | Aspire uses this sign-in and compiles generated infrastructure templates with Azure CLI |
@@ -93,13 +95,13 @@ Use this for a free cluster or any cluster you already have. Aspire creates no K
 
    The external connection string must contain only an HTTPS `Data Source` and a non-empty
    `Initial Catalog`; do not put credentials in it. The API uses its Azure managed identity.
-3. Run the deployment command below. After the API's identity has been created, grant it access as
-   described in [Grant the API access to the external database](#grant-the-api-access-to-the-external-database).
-   The API cannot initialize its tables or become healthy until that grant is in place. If the
-   initial deployment reports a readiness failure, grant access and retry the same deployment.
+3. Run the deployment command below, then grant the API access as described in
+   [Grant the API access to the external database](#grant-the-api-access-to-the-external-database).
+   The deployment completes, but until the grant is in place the API cannot create its tables and
+   `/health` returns `503 Unhealthy`. That is expected. No redeployment is needed after the grant:
+   the API retries by itself and `/health` returned `Healthy` about a minute later in our test.
 
 The free cluster has limited capacity, no SLA and [one-year terms](https://learn.microsoft.com/azure/data-explorer/start-for-free).
-This external-cluster deployment has not yet been tested end to end in Azure.
 
 ### Option 2: provision a paid cluster
 
@@ -123,8 +125,21 @@ aspire deploy --apphost src/AgentSignals.AppHost
 ```
 
 Aspire asks for a tenant, a subscription, a resource group and a region. Choose a specific region such
-as `westus2` or `australiaeast`, not a geography such as "Australia". To answer the questions again on
-a later run, add `--clear-cache`.
+as `westus2` or `australiaeast`, not a geography such as "Australia". With an external cluster,
+choose the cluster's region to keep queries close. To answer the questions again on a later run, add
+`--clear-cache`.
+
+**To deploy without questions**, for example from a script or an agent that cannot answer prompts,
+give the answers as settings in the same terminal and add `--non-interactive`:
+
+```powershell
+$env:Azure__TenantId = "<tenant id>"
+$env:Azure__SubscriptionId = "<subscription id>"
+$env:Azure__ResourceGroup = "<resource group>"
+$env:Azure__Location = "<region, for example southcentralus>"
+$env:Azure__AllowResourceGroupCreation = "true"   # create the resource group if it doesn't exist
+aspire deploy --apphost src/AgentSignals.AppHost --non-interactive
+```
 
 It creates:
 
@@ -208,23 +223,39 @@ Don't count on the cluster stopping by itself. Azure Data Explorer's
 cluster after 5 days without queries or ingestion, and the service queries Kusto every hour while it
 runs, so a deployed service keeps the cluster running.
 
-**For paid mode**, between test sessions stop the cluster and the service (signed in with the Azure CLI that
-deployed them; replace `<resource group>`):
+### Stopping and restarting between test sessions
+
+Stopping deletes nothing: signals stay in the storage account and the Kusto database, and the
+address, identity and database grant are kept. Use the Azure CLI that deployed the service and
+replace `<resource group>`:
 
 ```powershell
-$kusto = az resource list -g <resource group> --resource-type Microsoft.Kusto/clusters --query "[0].id" -o tsv
 $api = az resource list -g <resource group> --resource-type Microsoft.App/containerApps --query "[?name=='api'].id | [0]" -o tsv
+$kusto = az resource list -g <resource group> --resource-type Microsoft.Kusto/clusters --query "[0].id" -o tsv   # empty with external
+
+# Stop: the service first, then the paid cluster (paid only; takes a few minutes)
 az resource invoke-action --action stop --ids $api
-az resource invoke-action --action stop --ids $kusto   # takes a few minutes
+if ($kusto) { az resource invoke-action --action stop --ids $kusto }
+
+# Restart: the paid cluster first (several minutes), then the service
+if ($kusto) { az resource invoke-action --action start --ids $kusto }
+az resource invoke-action --action start --ids $api
 ```
 
-Nothing is deleted: signals stay in the storage account and the Kusto database. To resume, run the
-same commands with `--action start`, Kusto first; the cluster takes several minutes to start. You
-can also stop and start both from the Azure portal (**Stop** on the cluster's and the container
-app's **Overview** page). A stopped cluster may still incur small charges for its storage and
-network resources.
+| Choice | What to stop | Notes |
+| --- | --- | --- |
+| `paid` | The `api` container app and the Kusto cluster | The cluster is the main cost. A stopped cluster may still incur small charges for its storage and network resources |
+| `external` | Only the `api` container app | There is no cluster in the resource group. A free cluster has no charge to stop; leave it alone |
 
-**To start a test deployment fresh**, first confirm the resource group contains nothing you need.
+While the service is stopped, its address answers `404`. After a restart, check
+`https://<service address>/health` until it returns `Healthy`; with an external cluster nothing else
+is needed, because the database grant is kept. While stopped, the registry (about $5 a month),
+storage and the Log Analytics workspace still cost a little. You can also stop and start from the
+Azure portal (**Stop** and **Start** on the container app's and the cluster's **Overview** page).
+
+### Starting over
+
+To start a test deployment fresh, first confirm the resource group contains nothing you need.
 Deleting it permanently deletes its storage account and archived signals, along with its other
 resources. It does not delete a separately created free cluster or the data in that cluster.
 Only after confirming that loss is acceptable, delete the group and wait for deletion to finish:
@@ -249,7 +280,8 @@ it separately (App registrations) if you no longer need it.
 | `az bicep build` fails with `PermissionError: [WinError 32]` | Windows reported a file in use during template compilation | After the failed run exits, run `az bicep version` in the deployment profile. If Bicep is missing, run `az bicep install`. If the generated file is still present, retry `az bicep build --file <module.bicep> --stdout` on its own before redeploying |
 | "The AppHost is in publish mode and cannot be started with 'aspire run'" | Aspire CLI older than 17 | Install Aspire CLI 17 ([prerequisites](local-development.md#prerequisites)) |
 | Deployment says to set `Kusto:Deployment` | No valid cluster choice was supplied | Set `Kusto__Deployment` to `external` or `paid` in the deployment terminal |
-| External deployment cannot initialize Kusto or `/health` stays unhealthy | The API identity lacks database access, the cluster is unreachable, or the database name is wrong | Check the API logs, connection string and [database grant](#grant-the-api-access-to-the-external-database) |
+| External deployment: `/health` returns `503 Unhealthy` right after deploying | Expected until the API identity has [database access](#grant-the-api-access-to-the-external-database) | Grant access; `/health` turns `Healthy` by itself within about a minute, without redeploying |
+| External deployment: `/health` stays unhealthy after the grant | The grant used the wrong ID, the cluster is unreachable, or the database name is wrong | Check the API logs, the connection string, and that the grant uses the API identity's principal ID |
 | App registration creation is denied | Your account cannot create app registrations in this tenant | Use a tenant where you can, or ask an administrator |
 | Entra rejects `api.preAuthorizedApplications.delegatedPermissionIds` on an older deployment template | The template pre-authorized a client for the scope in the same update that created the scope | Deploy with the updated AppHost, then set up [consent for the client applications](access.md#consent-for-the-client-applications) |
 | VS Code doesn't prompt to sign in, or asks to sign in at `https://<service address>/authorize` | The MCP endpoint's sign-in details weren't found | Check that `https://<service address>/.well-known/oauth-protected-resource/mcp` returns the Entra authority and `api://<client id>/Signals.Access` |
