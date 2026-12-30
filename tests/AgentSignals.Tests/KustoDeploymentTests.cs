@@ -27,6 +27,7 @@ public class KustoDeploymentTests
     {
         Assert.False(KustoDeployment.UseExternal(true, "paid", null));
         Assert.True(KustoDeployment.UseExternal(true, "external", External));
+        Assert.True(KustoDeployment.UseExternal(true, "external", "Data Source=https://example.kusto.windows.net/;Initial Catalog=signals"));
     }
 
     [Theory]
@@ -35,6 +36,7 @@ public class KustoDeploymentTests
     [InlineData("Data Source=https://example.kusto.windows.net")]
     [InlineData("Data Source=https://example.kusto.windows.net;Initial Catalog=signals;Password=secret")]
     [InlineData("Data Source=https://example.kusto.windows.net;Initial Catalog=")]
+    [InlineData("Data Source=https://example.kusto.windows.net/signals;Initial Catalog=signals")]
     public void PublishingExternalRequiresAKeylessHttpsConnectionString(string? connectionString)
     {
         Assert.Throws<InvalidOperationException>(() => KustoDeployment.UseExternal(true, "external", connectionString));
