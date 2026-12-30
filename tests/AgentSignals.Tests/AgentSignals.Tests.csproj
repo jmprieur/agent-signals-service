@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\AgentSignals.Api\AgentSignals.Api.csproj" />
+    <ProjectReference Include="..\..\src\AgentSignals.AppHost\AgentSignals.AppHost.csproj" Aliases="AppHost" />
   </ItemGroup>
 
   <ItemGroup>

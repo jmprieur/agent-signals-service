@@ -33,8 +33,8 @@ flowchart LR
    that agents should read summaries, not the whole history. The service creates or updates the tables
    and functions each time it starts.
 
-Every Azure resource, for local runs and for deployment, is declared in
-[`AppHost.cs`](../src/AgentSignals.AppHost/AppHost.cs) with Aspire. Nothing is created by hand.
+The deployment is declared in [`AppHost.cs`](../src/AgentSignals.AppHost/AppHost.cs) with Aspire.
+When using an external Kusto cluster, create its database and grant access separately.
 [Deploying](deploy.md) lists the resources.
 
 ## Privacy
