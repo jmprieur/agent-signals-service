@@ -113,6 +113,17 @@ dotnet user-secrets set "ConnectionStrings:signals" "Endpoint=https://<account>.
 Remove a secret (`dotnet user-secrets remove "ConnectionStrings:signalsdb" --project src/AgentSignals.AppHost`)
 to go back to the emulator.
 
+**If the emulator still starts**, for example the Kusto emulator fails on ARM64 with "no image found
+in image index for architecture arm64", the AppHost did not read the secret. Set the same value as
+an environment variable instead, in the terminal that runs `aspire run`. Replace `:` with `__`:
+
+```powershell
+$env:ConnectionStrings__signalsdb = "Data Source=https://<cluster>.kusto.windows.net;Initial Catalog=<database>"
+$env:ConnectionStrings__signals = "Endpoint=https://<account>.blob.core.windows.net/;ContainerName=signals"
+```
+
+This was needed on one Windows ARM64 machine; the cause is not known.
+
 Neither connection string contains a key. The service signs in to both resources as **you**, with
 your Azure CLI sign-in (or Visual Studio's), so run `az login` with the right account before
 `aspire run`.
