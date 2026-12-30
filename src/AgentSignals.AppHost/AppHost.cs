@@ -1,11 +1,11 @@
 using Aspire.Hosting.Azure;
 using Aspire.Hosting.Publishing;
+using AgentSignals.AppHost;
 using Azure.Provisioning.Kusto;
 using Azure.Provisioning.Storage;
 using Microsoft.Extensions.Configuration;
 
-// Every Azure resource the service needs is declared here. `aspire run` uses local emulators;
-// `aspire deploy` creates the same resources in your own subscription.
+// `aspire run` uses local emulators by default. Deployment can use an existing Kusto database.
 var builder = DistributedApplication.CreateBuilder(args);
 
 var api = builder.AddDotnetProject("api", "../AgentSignals.Api/AgentSignals.Api.csproj")
@@ -14,7 +14,7 @@ var api = builder.AddDotnetProject("api", "../AgentSignals.Api/AgentSignals.Api.
 // Local runs can use an existing resource instead of an emulator by setting its connection string
 // (ConnectionStrings:signals, ConnectionStrings:signalsdb) in the AppHost's user secrets. This is how to
 // run on machines that cannot run the emulator containers, for example Windows on ARM64: the Kusto
-// emulator image is x64-only. See docs/local-development.md. Deployment always creates its own resources.
+// emulator image is x64-only. See docs/local-development.md.
 bool UseExisting(string name) =>
     !builder.ExecutionContext.IsPublishMode && !string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString(name));
 
@@ -32,7 +32,10 @@ else
 }
 
 // Queryable store: typed tables and the analysis functions (created by the API at startup).
-if (UseExisting("signalsdb"))
+if (KustoDeployment.UseExternal(
+        builder.ExecutionContext.IsPublishMode,
+        builder.Configuration["Kusto:Deployment"],
+        builder.Configuration.GetConnectionString("signalsdb")))
 {
     api.WithReference(builder.AddConnectionString("signalsdb"));
 }

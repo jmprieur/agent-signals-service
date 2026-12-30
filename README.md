@@ -74,8 +74,8 @@ Agents send signals, usually through the service's MCP server, the way they call
 The service checks them, keeps every one, and analyses them in Azure Data Explorer (Kusto). Agents
 read reports back through MCP too; scripts, pipelines and people can use plain HTTP. The dotted arrow
 is the point of the whole exercise, and it is yours: someone reads the reports and changes the agent.
-Every Azure resource is declared in code, in [`AppHost.cs`](src/AgentSignals.AppHost/AppHost.cs);
-nothing is created by hand.
+The deployment is declared in [`AppHost.cs`](src/AgentSignals.AppHost/AppHost.cs); an optional
+external Kusto cluster and its database access are set up separately.
 
 **Privacy.** The service rejects signals that contain email addresses or secrets, and never stores
 who called it, only which application did. It cannot catch everything; agents remain responsible for
@@ -85,10 +85,10 @@ what they send. [Details](docs/how-it-works.md#privacy).
 
 | What | State |
 | --- | --- |
-| Receiving, checking, archiving and loading signals | Covered by 90 automated tests, and run end to end on Windows x64 against the local storage and Kusto emulators |
+| Receiving, checking, archiving and loading signals | Covered by automated tests, and run end to end on Windows x64 against the local storage and Kusto emulators |
 | Reports (Kusto queries) | All checked with Microsoft's Kusto language analyzer. `overview`, `skill-health` and `patterns` have answered from the Kusto emulator; `overview` and `recommendations` have also answered from a real (free) Azure Data Explorer cluster. The others **have not yet run against a Kusto engine** |
 | ALAS conversion | Run over 5,392 real ALAS signals: 96.8% of executions and 98.8% of outcomes conform afterwards ([details](docs/alas-translation.md#results-on-real-alas-signals)) |
-| Azure deployment | Deployed to a test subscription with `aspire deploy`; the service answered `/health` and the MCP endpoint advertised its Entra ID sign-in details. Signing in from VS Code fails because of a VS Code bug ([microsoft/vscode#321249](https://github.com/microsoft/vscode/issues/321249)), and app roles have not yet been exercised with a real token. The Kusto cluster bills around the clock while deployed ([costs](docs/deploy.md#costs)) |
+| Azure deployment | Deployed to a test subscription with `aspire deploy`, both with a paid cluster and with a free cluster (`external`). With the free cluster, a signal sent with a real token holding the `Signals.Write` and `Signals.Read` app roles was accepted and appeared in the `overview` report, and a call without a token was refused. Signing in from VS Code fails because of a VS Code bug ([microsoft/vscode#321249](https://github.com/microsoft/vscode/issues/321249)). See [costs](docs/deploy.md#costs). |
 | MCP tools | An MCP client listed the tools and called a report against a local run. Submitting signals through MCP is not yet tested |
 
 It builds on Aspire 17. Two of the Aspire integrations it uses are still in preview: Entra ID (which

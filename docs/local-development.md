@@ -92,16 +92,17 @@ Each is independent: replace only Kusto, only storage, or both.
 | Windows or macOS on ARM64 | The Kusto emulator is x64 only: use an existing Kusto database. Azurite (the storage emulator) runs on ARM64 |
 | x64 machine with a container runtime | Nothing to do; the emulators work |
 
-This only affects local runs. Deploying always creates its own resources.
+These settings select existing resources for local runs. Deployment has its own explicit Kusto
+choice; see [Deploying](deploy.md).
 
 ### Tell the service which resources to use
 
-Set a connection string in the AppHost's user secrets (kept outside the repository). When one is
+Set a connection string in the AppHost's secrets (kept outside the repository). When one is
 set, the service uses it instead of starting that emulator:
 
 ```powershell
-dotnet user-secrets set "ConnectionStrings:signalsdb" "Data Source=https://<cluster>.kusto.windows.net;Initial Catalog=<database>" --project src/AgentSignals.AppHost
-dotnet user-secrets set "ConnectionStrings:signals" "Endpoint=https://<account>.blob.core.windows.net/;ContainerName=signals" --project src/AgentSignals.AppHost
+aspire secret set "ConnectionStrings:signalsdb" "Data Source=https://<cluster>.kusto.windows.net;Initial Catalog=<database>" --apphost src/AgentSignals.AppHost
+aspire secret set "ConnectionStrings:signals" "Endpoint=https://<account>.blob.core.windows.net/;ContainerName=signals" --apphost src/AgentSignals.AppHost
 ```
 
 | Connection string | Replaces |
@@ -109,8 +110,21 @@ dotnet user-secrets set "ConnectionStrings:signals" "Endpoint=https://<account>.
 | `ConnectionStrings:signalsdb` | The Kusto emulator |
 | `ConnectionStrings:signals` | The Azurite storage emulator |
 
-Remove a secret (`dotnet user-secrets remove "ConnectionStrings:signalsdb" --project src/AgentSignals.AppHost`)
+Remove a secret (`aspire secret delete "ConnectionStrings:signalsdb" --apphost src/AgentSignals.AppHost`)
 to go back to the emulator.
+
+> **Use `aspire secret`, not `dotnet user-secrets`.** Aspire 17 keeps its own secrets file
+> (`aspire secret path` prints it). It imports `dotnet user-secrets` values only once, the first time
+> it creates that file, so a `dotnet user-secrets set` made after an earlier `aspire run` is
+> silently ignored. The symptom is the emulator starting anyway; on an ARM64 machine the Kusto
+> emulator then fails with "no image found in image index for architecture arm64".
+
+An environment variable also works, and takes precedence over secrets. Set it in the terminal that
+runs `aspire run`, and replace `:` with `__`:
+
+```powershell
+$env:ConnectionStrings__signalsdb = "Data Source=https://<cluster>.kusto.windows.net;Initial Catalog=<database>"
+```
 
 Neither connection string contains a key. The service signs in to both resources as **you**, with
 your Azure CLI sign-in (or Visual Studio's), so run `az login` with the right account before
@@ -122,7 +136,8 @@ Azure Data Explorer offers a [free cluster](https://dataexplorer.azure.com/freec
 Azure subscription, only a Microsoft account or work account. It has limited capacity and no service
 level agreement, which is fine for development.
 
-1. Create the free cluster and a database in it (for example `signals`).
+1. Create the free cluster and a database in it, for example `signals`
+   ([step by step](deploy.md#create-a-free-kusto-cluster)).
 2. Copy the cluster URI from the cluster's overview page.
 3. Set `ConnectionStrings:signalsdb` to `Data Source=<cluster URI>;Initial Catalog=<database>`.
 
