@@ -107,8 +107,8 @@ $env:Kusto__Deployment = "external"
 $env:ConnectionStrings__signalsdb = "Data Source=https://<cluster>.kusto.windows.net;Initial Catalog=<database>"
 ```
 
-The connection string must contain only an HTTPS `Data Source` and a non-empty `Initial Catalog`;
-do not put credentials in it. The deployed service signs in with its Azure managed identity. Aspire
+The connection string must contain only an HTTPS `Data Source`, the cluster URI with no path, and a
+non-empty `Initial Catalog`; do not put credentials in it. Deployment stops with an error otherwise. The deployed service signs in with its Azure managed identity. Aspire
 creates no Kusto resources in this mode.
 
 ### Have Aspire create a paid cluster
@@ -250,25 +250,35 @@ runs, so a deployed service keeps the cluster running.
 
 Stopping deletes nothing: signals stay in the storage account and the Kusto database, and the
 address, identity and database grant are kept. Use the Azure CLI that deployed the service and
-replace `<resource group>`:
+replace `<resource group>`.
+
+**With `external`**, stop and start only the service. Never stop a Kusto cluster from here: an
+existing cluster may serve other applications, and a free cluster has no charge to stop.
 
 ```powershell
 $api = az resource list -g <resource group> --resource-type Microsoft.App/containerApps --query "[?name=='api'].id | [0]" -o tsv
-$kusto = az resource list -g <resource group> --resource-type Microsoft.Kusto/clusters --query "[0].id" -o tsv   # empty with external
+az resource invoke-action --action stop --ids $api    # stop
+az resource invoke-action --action start --ids $api   # restart
+```
 
-# Stop: the service first, then the paid cluster (paid only; takes a few minutes)
+**With `paid`**, also stop the cluster, which is the main cost. First list the clusters in the
+resource group and pick the one your deployment created; the group may contain others:
+
+```powershell
+$api = az resource list -g <resource group> --resource-type Microsoft.App/containerApps --query "[?name=='api'].id | [0]" -o tsv
+az resource list -g <resource group> --resource-type Microsoft.Kusto/clusters --query "[].{name:name,id:id}" -o table
+$kusto = "<id of the cluster your deployment created>"
+
+# Stop: the service first, then the cluster (takes a few minutes)
 az resource invoke-action --action stop --ids $api
-if ($kusto) { az resource invoke-action --action stop --ids $kusto }
+az resource invoke-action --action stop --ids $kusto
 
-# Restart: the paid cluster first (several minutes), then the service
-if ($kusto) { az resource invoke-action --action start --ids $kusto }
+# Restart: the cluster first (several minutes), then the service
+az resource invoke-action --action start --ids $kusto
 az resource invoke-action --action start --ids $api
 ```
 
-| Choice | What to stop | Notes |
-| --- | --- | --- |
-| `paid` | The `api` container app and the Kusto cluster | The cluster is the main cost. A stopped cluster may still incur small charges for its storage and network resources |
-| `external` | Only the `api` container app | There is no cluster in the resource group. A free cluster has no charge to stop; leave it alone |
+A stopped cluster may still incur small charges for its storage and network resources.
 
 While the service is stopped, its address answers `404`. After a restart, check
 `https://<service address>/health` until it returns `Healthy`; with an external cluster nothing else
