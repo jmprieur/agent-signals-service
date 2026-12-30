@@ -136,7 +136,8 @@ Azure Data Explorer offers a [free cluster](https://dataexplorer.azure.com/freec
 Azure subscription, only a Microsoft account or work account. It has limited capacity and no service
 level agreement, which is fine for development.
 
-1. Create the free cluster and a database in it (for example `signals`).
+1. Create the free cluster and a database in it, for example `signals`
+   ([step by step](deploy.md#create-a-free-kusto-cluster)).
 2. Copy the cluster URI from the cluster's overview page.
 3. Set `ConnectionStrings:signalsdb` to `Data Source=<cluster URI>;Initial Catalog=<database>`.
 
