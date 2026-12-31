@@ -86,7 +86,7 @@ what they send. [Details](docs/how-it-works.md#privacy).
 | What | State |
 | --- | --- |
 | Receiving, checking, archiving and loading signals | Covered by automated tests, and run end to end on Windows x64 against the local storage and Kusto emulators |
-| Reports (Kusto queries) | All checked with Microsoft's Kusto language analyzer. `overview`, `skill-health` and `patterns` have answered from the Kusto emulator; the others **have not yet run against a Kusto engine** |
+| Reports (Kusto queries) | All checked with Microsoft's Kusto language analyzer. `overview`, `skill-health` and `patterns` have answered from the Kusto emulator; `overview` and `recommendations` have also answered from a real (free) Azure Data Explorer cluster. The others **have not yet run against a Kusto engine** |
 | ALAS conversion | Run over 5,392 real ALAS signals: 96.8% of executions and 98.8% of outcomes conform afterwards ([details](docs/alas-translation.md#results-on-real-alas-signals)) |
 | Azure deployment | Deployed to a test subscription with `aspire deploy`, both with a paid cluster and with a free cluster (`external`). With the free cluster, a signal sent with a real token holding the `Signals.Write` and `Signals.Read` app roles was accepted and appeared in the `overview` report, and a call without a token was refused. Signing in from VS Code fails because of a VS Code bug ([microsoft/vscode#321249](https://github.com/microsoft/vscode/issues/321249)). See [costs](docs/deploy.md#costs). |
 | MCP tools | An MCP client listed the tools and called a report against a local run. Submitting signals through MCP is not yet tested |

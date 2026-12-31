@@ -134,7 +134,8 @@ public static class SignalRows
         row["observed_skill"] = s.ObservedSkill;
         row["signal_count_reviewed"] = s.Observation.SignalCountReviewed;
         row["time_window"] = s.Observation.TimeWindow;
-        row["recommendations"] = s.Recommendations;
+        // Serialize with the wire-format options so stored keys stay snake_case (schema.kql reads them).
+        row["recommendations"] = s.Recommendations is null ? null : System.Text.Json.JsonSerializer.SerializeToNode(s.Recommendations, SignalJson.Options);
         row["review_confidence"] = s.SelfAssessment?.Confidence;
         row["review_completeness"] = s.SelfAssessment?.Completeness;
         row["review_note"] = s.SelfAssessment?.Note;

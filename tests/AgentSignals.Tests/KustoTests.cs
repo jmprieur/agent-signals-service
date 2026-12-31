@@ -69,6 +69,16 @@ public partial class KustoTests
     }
 
     [Fact]
+    public void PartnershipRecommendationsKeepWireFormatNames()
+    {
+        var record = SignalRecord.FromArchived(SignalRecord.PrepareForArchive(Fixtures.Spec("partnership")), DateTimeOffset.UtcNow, "t");
+        var (_, row) = SignalRows.For(record).Single(r => r.Table == SignalTables.Partnerships);
+        var json = JsonSerializer.Serialize(row["recommendations"]);
+        Assert.Contains("\"validation_status\"", json);
+        Assert.DoesNotContain("\"ValidationStatus\"", json);
+    }
+
+    [Fact]
     public void SchemaHasTablesThenFunctions()
     {
         var commands = Api.Kusto.KustoSchemaInitializer.Commands();
